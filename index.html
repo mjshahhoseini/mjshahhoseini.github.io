@@ -1177,6 +1177,19 @@
     .carousel-progress-fill { height: 100%; width: 100%; display: block; background: var(--accent); transform: scaleX(0); transform-origin: left center; border-radius: inherit; }
     @media (max-width: 380px) { .hero-full-name { font-size: .46em; } .email-only .btn { font-size: .77rem; } }
 
+
+    /* Touch gestures: swipe horizontally without blocking page scrolling. */
+    .carousel-ready .carousel-stage { touch-action: pan-y pinch-zoom; overflow: hidden; }
+    .carousel-ready.is-dragging .carousel-slide.is-active { animation: none; user-select: none; }
+    .carousel-ready[data-swipe-direction="next"] .carousel-slide.is-active { animation: swipe-in-next .28s ease-out both; }
+    .carousel-ready[data-swipe-direction="prev"] .carousel-slide.is-active { animation: swipe-in-prev .28s ease-out both; }
+    .carousel-ready.is-dragging[data-swipe-direction] .carousel-slide.is-active { animation: none; }
+    @keyframes swipe-in-next { from { transform: translateX(24%); opacity: .5; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes swipe-in-prev { from { transform: translateX(-24%); opacity: .5; } to { transform: translateX(0); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .carousel-ready[data-swipe-direction] .carousel-slide.is-active { animation: none; }
+    }
+
   </style>
 </head>
 
@@ -1879,7 +1892,7 @@
     var duration = 10000; // 10 seconds per slide
     var pause = carousel.querySelector("[data-pause]");
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var paused = reduced.matches, hovering = false, inView = false, index = 0;
+    var paused = reduced.matches, hovering = false, touching = false, inView = false, index = 0;
     var frame = null, elapsed = 0, lastFrame = null;
     var dotButtons = slides.map(function (slide, i) {
       slide.setAttribute("role", "group");
@@ -1897,7 +1910,9 @@
       pause.textContent = paused ? "▶" : "Ⅱ";
       pause.setAttribute("aria-label", paused ? "Play slideshow" : "Pause slideshow");
     }
-    function show(i) {
+    function show(i, swipeDirection) {
+      if (swipeDirection) carousel.setAttribute("data-swipe-direction", swipeDirection);
+      else carousel.removeAttribute("data-swipe-direction");
       index = (i + slides.length) % slides.length;
       elapsed = 0;
       lastFrame = null;
@@ -1932,7 +1947,7 @@
       frame = null;
       lastFrame = null;
       // Preserve remaining time and the visible bar when temporarily paused.
-      if (paused || hovering || !inView || document.hidden || carousel.contains(document.activeElement)) return;
+      if (paused || hovering || touching || !inView || document.hidden || carousel.contains(document.activeElement)) return;
       lastFrame = performance.now();
       frame = window.requestAnimationFrame(tick);
     }
@@ -1949,6 +1964,79 @@
         event.preventDefault(); show(index + (event.key==="ArrowLeft" ? -1 : 1)); schedule();
       }
     });
+    // Horizontal finger gestures: track one touch, while allowing normal
+    // vertical scrolling, pinch zoom and ordinary taps on article links.
+    var gesture = null, suppressClickUntil = 0;
+    function touchById(list, id) {
+      return Array.from(list).find(function (t) { return t.identifier === id; });
+    }
+    function finishGesture() {
+      if (gesture) slides[gesture.slide].style.transform = "";
+      gesture = null;
+      touching = false;
+      carousel.classList.remove("is-dragging");
+    }
+    stage.addEventListener("touchstart", function (event) {
+      if (event.touches.length !== 1) {
+        finishGesture();
+        schedule();
+        return;
+      }
+      suppressClickUntil = 0;
+      var t = event.touches[0];
+      gesture = { id: t.identifier, x: t.clientX, y: t.clientY, dx: 0, axis: null, slide: index };
+      touching = true;
+      schedule();
+    }, {passive: true});
+    stage.addEventListener("touchmove", function (event) {
+      if (!gesture) return;
+      if (event.touches.length !== 1) {
+        finishGesture();
+        schedule();
+        return;
+      }
+      var t = touchById(event.touches, gesture.id);
+      if (!t) return;
+      var dx = t.clientX - gesture.x, dy = t.clientY - gesture.y;
+      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 10) {
+        gesture.axis = Math.abs(dx) > Math.abs(dy) * 1.15 ? "x" : "y";
+      }
+      if (gesture.axis !== "x") return;
+      gesture.dx = dx;
+      if (event.cancelable) event.preventDefault();
+      if (!reduced.matches) {
+        carousel.classList.add("is-dragging");
+        var limit = stage.clientWidth * 0.65;
+        slides[gesture.slide].style.transform = "translateX(" + Math.max(-limit, Math.min(limit, dx)) + "px)";
+      }
+    }, {passive: false});
+    stage.addEventListener("touchend", function (event) {
+      if (!gesture) return;
+      var t = touchById(event.changedTouches, gesture.id);
+      if (!t) return;
+      var dx = t.clientX - gesture.x, dy = t.clientY - gesture.y;
+      var horizontal = gesture.axis === "x" || (!gesture.axis && Math.abs(dx) > Math.abs(dy) * 1.15);
+      var threshold = Math.min(72, Math.max(42, stage.clientWidth * 0.14));
+      if (horizontal && Math.abs(dx) >= 10) {
+        if (event.cancelable) event.preventDefault();
+        suppressClickUntil = performance.now() + 400;
+      }
+      finishGesture();
+      if (horizontal && Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        show(index + (dx < 0 ? 1 : -1), dx < 0 ? "next" : "prev");
+      }
+      schedule();
+    }, {passive: false});
+    stage.addEventListener("touchcancel", function () {
+      finishGesture();
+      schedule();
+    }, {passive: true});
+    stage.addEventListener("click", function (event) {
+      if (event.detail !== 0 && performance.now() < suppressClickUntil) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
     document.addEventListener("visibilitychange", schedule);
     function motionChanged(e) { if (e.matches) { paused=true; updatePause(); } schedule(); }
     if (reduced.addEventListener) reduced.addEventListener("change",motionChanged);
