@@ -1143,7 +1143,7 @@
     .carousel-stage { flex: 1; display: flex; flex-direction: column; gap: 12px; }
     .carousel-stage > .carousel-slide { flex: 1; }
     .carousel-ready .carousel-stage { display: grid; gap: 0; }
-    @media (min-width: 821px) { .feature-carousel:not(.carousel-ready) .carousel-stage { margin-bottom: 32px; } }
+    @media (min-width: 821px) { .feature-carousel:not(.carousel-ready) .carousel-stage { margin-bottom: 45px; } }
     .carousel-ready .carousel-slide { grid-area: 1 / 1; align-self: stretch; }
     .carousel-ready .carousel-slide:not(.is-active) { visibility: hidden; pointer-events: none; }
     .carousel-ready .carousel-slide.is-active { z-index: 1; animation: reveal-slide .28s ease both; }
@@ -1162,6 +1162,20 @@
     @media (max-width: 820px) { .connect-grid { grid-template-columns:1fr; } .connect-section {padding-block:26px 40px;} }
     @media (max-width: 520px) { .connect-items {grid-template-columns: 1fr;} .connect-link { min-height: 60px; padding: 9px 13px; } .connect-label small {font-size:.77rem;} .carousel-control {width:40px;height:40px;} .carousel-heading h3 {font-size:.95rem;} }
     @media (prefers-reduced-motion: reduce) { .carousel-ready .carousel-slide.is-active {animation:none;} .carousel-dot::before {transition:none;} }
+
+
+    /* Hero name, email contact and timed carousel indicator */
+    .hero-given, .hero-surname { display: inline-block; white-space: nowrap; }
+    .hero-full-name { display: inline-block; font-size: .43em; font-weight: 450; letter-spacing: -.025em; color: var(--text-secondary); vertical-align: .12em; }
+    .email-contact-section { padding-block: 34px 48px; }
+    .email-only { padding: clamp(24px, 4vw, 36px); }
+    .email-only h2 { margin-bottom: 18px; }
+    .email-only .contact-emails { gap: 10px; }
+    .email-only .btn { max-width: 100%; overflow-wrap: anywhere; }
+    .carousel-progress { height: 3px; margin: 10px 0 0; background: var(--border-strong); border-radius: 999px; overflow: hidden; flex-shrink: 0; }
+    .carousel-progress[hidden] { display: none; }
+    .carousel-progress-fill { height: 100%; width: 100%; display: block; background: var(--accent); transform: scaleX(0); transform-origin: left center; border-radius: inherit; }
+    @media (max-width: 380px) { .hero-full-name { font-size: .46em; } .email-only .btn { font-size: .77rem; } }
 
   </style>
 </head>
@@ -1192,7 +1206,7 @@
 
     <nav id="primary-navigation" class="nav-links" aria-label="Main navigation">
       <a href="#about">About</a>
-      <a href="#contact">Connect</a>
+      <a href="#connect">Connect</a>
       <a href="#highlights">Research</a>
       <a href="#publications">Publications</a>
       <a href="#experience">Experience</a>
@@ -1214,7 +1228,7 @@
 
         <span class="eyebrow">Astrophysics · Chalmers University of Technology</span>
 
-        <h1 id="hero-title">MJ (Mohammad Javad) Shahhoseini</h1>
+        <h1 id="hero-title"><span class="hero-given">MJ <span class="hero-full-name">(Mohammad Javad)</span></span> <span class="hero-surname">Shahhoseini</span></h1>
 
         <p class="hero-role">
           PhD Student · Interstellar Medium &amp; Molecular Clouds
@@ -1310,10 +1324,10 @@
   </section>
 
   <!-- RESEARCH PROFILES & CONTACT -->
-  <section class="section connect-section" id="contact" aria-labelledby="contact-title">
+  <section class="section connect-section" id="connect" aria-labelledby="connect-title">
     <div class="container">
       <div class="section-heading">
-        <h2 class="section-title" id="contact-title">Research profiles &amp; connect</h2>
+        <h2 class="section-title" id="connect-title">Research profiles &amp; connect</h2>
       </div>
       <div class="connect-grid">
         <div class="connect-group">
@@ -1622,6 +1636,7 @@
         </div>
       </article>
           </div>
+          <div class="carousel-progress" hidden aria-hidden="true"><span class="carousel-progress-fill"></span></div>
           <div class="carousel-dots" hidden aria-label="Choose slide"></div>
         </section>
         <section class="feature-carousel" data-carousel aria-labelledby="talks-title" aria-roledescription="carousel">
@@ -1652,6 +1667,7 @@
         </div>
       </article>
           </div>
+          <div class="carousel-progress" hidden aria-hidden="true"><span class="carousel-progress-fill"></span></div>
           <div class="carousel-dots" hidden aria-label="Choose slide"></div>
         </section>
       </div>
@@ -1713,6 +1729,19 @@
         </article>
       </div>
 
+    </div>
+  </section>
+
+  <!-- EMAIL CONTACT -->
+  <section class="section email-contact-section" id="contact" aria-labelledby="contact-title">
+    <div class="container">
+      <div class="contact-box email-only">
+        <h2 id="contact-title">Get in touch</h2>
+        <div class="contact-emails">
+          <a class="btn" href="mailto:mj.shahhoseini@chalmers.se"><span class="platform-icon email-icon" aria-hidden="true">✉</span> mj.shahhoseini@chalmers.se</a>
+          <a class="btn" href="mailto:mjshahhoseini@gmail.com"><span class="platform-icon email-icon" aria-hidden="true">✉</span> mjshahhoseini@gmail.com</a>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1845,9 +1874,13 @@
     var controls = carousel.querySelector(".carousel-controls");
     var dots = carousel.querySelector(".carousel-dots");
     var counter = carousel.querySelector(".carousel-counter");
+    var progress = carousel.querySelector(".carousel-progress");
+    var fill = carousel.querySelector(".carousel-progress-fill");
+    var duration = 10000; // 10 seconds per slide
     var pause = carousel.querySelector("[data-pause]");
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var paused = reduced.matches, hovering = false, inView = false, timer = null, index = 0;
+    var paused = reduced.matches, hovering = false, inView = false, index = 0;
+    var frame = null, elapsed = 0, lastFrame = null;
     var dotButtons = slides.map(function (slide, i) {
       slide.setAttribute("role", "group");
       slide.setAttribute("aria-roledescription", "slide");
@@ -1866,6 +1899,9 @@
     }
     function show(i) {
       index = (i + slides.length) % slides.length;
+      elapsed = 0;
+      lastFrame = null;
+      fill.style.transform = "scaleX(0)";
       slides.forEach(function (slide, n) {
         var active = n === index;
         slide.classList.toggle("is-active", active);
@@ -1879,10 +1915,26 @@
       });
       counter.textContent = (index + 1) + " / " + slides.length;
     }
+    function tick(now) {
+      frame = null;
+      if (lastFrame !== null) elapsed += Math.max(0, now - lastFrame);
+      lastFrame = now;
+      if (elapsed >= duration) {
+        show(index + 1);
+        lastFrame = now;
+      } else {
+        fill.style.transform = "scaleX(" + Math.min(elapsed / duration, 1) + ")";
+      }
+      frame = window.requestAnimationFrame(tick);
+    }
     function schedule() {
-      window.clearTimeout(timer);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      frame = null;
+      lastFrame = null;
+      // Preserve remaining time and the visible bar when temporarily paused.
       if (paused || hovering || !inView || document.hidden || carousel.contains(document.activeElement)) return;
-      timer = window.setTimeout(function () { show(index + 1); schedule(); }, 8000);
+      lastFrame = performance.now();
+      frame = window.requestAnimationFrame(tick);
     }
     carousel.querySelector("[data-prev]").addEventListener("click", function () { show(index-1); schedule(); });
     carousel.querySelector("[data-next]").addEventListener("click", function () { show(index+1); schedule(); });
@@ -1910,6 +1962,7 @@
     carousel.classList.add("carousel-ready");
     controls.hidden=false;
     dots.hidden=false;
+    progress.hidden=false;
     schedule();
   });
 
